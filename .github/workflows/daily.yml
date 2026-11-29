@@ -1,6 +1,10 @@
 name: 构建并发布 AI 日报
 
 on:
+  # 代码/配置改动后自动重新构建发布。
+  # 回写 output/ 用的是 GITHUB_TOKEN,GitHub 不会因此再次触发 workflow,不会自触发循环。
+  push:
+    branches: [master]
   schedule:
     # 每天北京时间 08:10 生成(UTC 00:10),避开整点高峰
     - cron: "10 0 * * *"
