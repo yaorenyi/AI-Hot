@@ -13,6 +13,7 @@ AI HOT 日报 → 单文件 HTML 晨报仪表盘生成器
 
 import argparse
 import html
+import gzip
 import json
 import os
 import re
@@ -21,9 +22,9 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
-API_BASE = "https://aihot.virxact.com/api/v1"
+API_BASE = "https://aihot.news/api/v1"
 CANONICAL = "https://aihot.news/daily"
-UA = "aihot-skill/1.2.1 (+https://aihot.virxact.com/aihot-skill/)"
+UA = "aihot-skill/1.2.1 (+https://aihot.news/aihot-skill/)"
 
 # 五个固定版块,顺序即展示顺序
 SECTIONS = [
@@ -93,9 +94,17 @@ SUMMARY_MAX = 60  # 中文摘要最大字数
 def fetch(path, timeout=20):
     """GET JSON,返回 dict。失败抛异常。"""
     url = API_BASE + path
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+    # AIHOT 接口自 2026-11 起只发压缩内容,不带 Accept-Encoding 会 406
+    req = urllib.request.Request(url, headers={
+        "User-Agent": UA,
+        "Accept": "application/json",
+        "Accept-Encoding": "gzip",
+    })
     with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+        raw = resp.read()
+        if resp.headers.get("Content-Encoding", "").lower() == "gzip":
+            raw = gzip.decompress(raw)
+        return json.loads(raw.decode("utf-8"))
 
 
 def fetch_daily(date_str=None):
