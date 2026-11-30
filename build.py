@@ -24,7 +24,8 @@ from datetime import datetime, timedelta, timezone
 
 API_BASE = "https://aihot.news/api/v1"
 CANONICAL = "https://aihot.news/daily"
-UA = "aihot-skill/1.2.1 (+https://aihot.news/aihot-skill/)"
+# 程序化定时同步必须用 aihot-api UA;旧 aihot-skill/1.2.1 已于 2026-11-30 退役,会被 410 拦截。
+UA = "aihot-api/2.0.0"
 
 # 五个固定版块,顺序即展示顺序
 SECTIONS = [
@@ -118,9 +119,11 @@ def fetch_daily(date_str=None):
         data = fetch("/dailies/%s" % target)
         return data["report"], False
     except urllib.error.HTTPError as e:
-        if e.code != 404:
+        # 404=未生成; 410=Gone(源站发布有延迟,期间会短暂返回 410)。
+        # 两者都按"当天不可用"回退,避免流水线失败。
+        if e.code not in (404, 410):
             raise
-        print("[!] %s 日报尚未生成,回退到最近一期" % target)
+        print("[!] %s 日报暂不可用(HTTP %d),回退到最近一期" % (target, e.code))
     except Exception as e:
         print("[!] 请求 %s 失败(%s),回退到最近一期" % (target, e))
 
@@ -134,6 +137,10 @@ def fetch_daily(date_str=None):
         return d.get("date") or (d.get("report") or {}).get("date") or ""
 
     dates = sorted({entry_date(d) for d in entries if entry_date(d)})
+    # 回退时排除刚才失败的日期,避免再次命中 404/410。
+    dates = [d for d in dates if d != target]
+    if not dates:
+        raise SystemExit("[x] 没有可用的回退期次")
     latest = dates[-1]
     print("[i] 使用最近一期:%s" % latest)
     return fetch("/dailies/%s" % latest)["report"], True
